@@ -1,0 +1,77 @@
+version: 2
+
+models:
+  - name: dim_centro_custo
+    description: >
+      Centros de custo dos CDs com descrição e situação, mais uma linha 'TODOS' por CD (total do CD)
+      e o membro padrão '-1'. Chave: cd_codigo + ccusto. O seed dim_cd_centro_custo é a lista bruta;
+      esta é a dimensão para consumo.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, ccusto]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: ccusto
+        data_tests:
+          - not_null
+      - name: regra_origem
+        description: SEED (CC da lista das áreas), TOTAL_CD (linha 'TODOS') ou MEMBRO_PADRAO ('-1').
+        data_tests:
+          - accepted_values:
+              values: ['SEED', 'TOTAL_CD', 'MEMBRO_PADRAO']
+
+  - name: dim_periodo
+    description: >
+      Períodos (MES e SEMANA) que têm consumo, com datas, período anterior e mesmo período do ano anterior
+      ('-1' quando não existe). Membro padrão '-1'. Chave: granularidade + periodo.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [granularidade, periodo]
+    columns:
+      - name: granularidade
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['MES', 'SEMANA', '-1']
+      - name: periodo
+        data_tests:
+          - not_null
+
+  - name: fct_consumo_insumos_cd
+    description: >
+      Consumo de insumos por CD, granularidade, período, centro de custo e item, com variação, fornecedor
+      da última compra e motivo da variação. ccusto = 'TODOS' é o total do CD: ao somar, filtrar um OU outro,
+      uma granularidade por vez. Lida pela procedure de e-mail, pela semantic view e pelo BI.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, granularidade, periodo, ccusto, cod_prod]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: granularidade
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['MES', 'SEMANA']
+      - name: periodo
+        data_tests:
+          - not_null
+      - name: ccusto
+        data_tests:
+          - not_null
+      - name: cod_prod
+        data_tests:
+          - not_null
+      - name: custo_atual
+        description: Valorização em R$ do período.
+      - name: delta_aa_pct
+        description: Variação % contra o mesmo período do ano anterior (mês contra o mesmo mês; semana contra 52 semanas antes). Nulo sem comparação. Não somar.
+      - name: motivo_variacao
+        description: >
+          ITEM_NOVO, SEM_CONSUMO_NO_PERIODO, AJUSTE_DEVOLUCAO, TROCA_FORNECEDOR_CUSTO_UNIT, CUSTO_UNITARIO ou VOLUMETRIA.
+          Nulo quando delta_rs = 0.
+      - name: flag_exibir_fornecedor
+        description: Troca de fornecedor E aumento de custo unitário acima do mínimo. Só neste caso o e-mail cita o fornecedor.

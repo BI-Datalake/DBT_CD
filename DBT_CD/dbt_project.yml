@@ -23,6 +23,9 @@ vars:
   entradas_inicio: '202401'
   # Raiz do CNPJ da AFIP: fornecedor com esta raiz = transferência interna.
   cnpj_raiz_afip: '47673793'
+  # Aumento mínimo do custo unitário (fração: 0.005 = 0,5%) para contar como "custo unitário subiu".
+  # Abaixo disso não destaca o fornecedor no e-mail. Valor provisório: confirmar com a área (04/12/2026).
+  aumento_custo_minimo: 0.005
 
 models:
   dbt_cd:

@@ -1,0 +1,108 @@
+version: 2
+
+models:
+  - name: trs_consumo_periodo
+    description: >
+      Consumo líquido por CD, granularidade (MES ou SEMANA), período, centro de custo e produto.
+      cod_cc = 'TODOS' é o total do CD: ao somar, filtrar um OU outro, nunca misturar.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, granularidade, periodo, cod_cc, cod_prod]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: granularidade
+        data_tests:
+          - accepted_values:
+              values: ['MES', 'SEMANA']
+      - name: custo_liq
+        description: Valorização em R$ (requisições - devoluções).
+      - name: quant_liq
+        description: Volumetria. Não somar itens com UM diferente.
+
+  - name: trs_consumo_variacao
+    description: >
+      Variação do consumo contra o período anterior (R$ e %), custo unitário, efeito da volumetria
+      e do custo unitário, acumulado do ano, ranking e participação. Uma linha por período a partir
+      do primeiro consumo do item.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, granularidade, periodo, cod_cc, cod_prod]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: granularidade
+        data_tests:
+          - accepted_values:
+              values: ['MES', 'SEMANA']
+      - name: custo_atual
+        description: Valorização do período em R$.
+      - name: delta_pct
+        description: Variação % contra o período anterior. Não somar; recalcular a partir das somas.
+      - name: custo_unit
+        description: Valorização ÷ volumetria do período. Não somar.
+      - name: periodo_ano_anterior
+        description: Mesmo mês um ano antes (AAAAMM); na semana, 52 semanas antes (segunda-feira).
+      - name: custo_aa
+        description: >
+          Valorização do período do ano anterior. Zero quando o item não teve consumo e o período já está
+          dentro do corte do consumo; nulo antes do corte (sem dado para comparar).
+      - name: delta_aa_pct
+        description: Variação % contra o mesmo período do ano anterior. Nulo sem consumo no ano anterior. Não somar.
+
+  - name: trs_fornecedor
+    description: >
+      Fornecedor da última compra de cada item por CD, granularidade e período (todas as unidades juntas,
+      só TES de compra do seed, sem transferência). A troca de fornecedor compara com o período anterior.
+      Regra decidida em 02/12/2026 (padrão do Bruno); a confirmar com a área em 04/12.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, granularidade, periodo, cod_prod]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: granularidade
+        data_tests:
+          - accepted_values:
+              values: ['MES', 'SEMANA']
+      - name: fornecedor_cod
+        description: Código-loja do fornecedor da última compra, ou SEM_ENTRADA.
+        data_tests:
+          - not_null
+      - name: dt_ultima_compra
+        description: Data de entrada da última compra até o fim do período (vazio quando SEM_ENTRADA).
+      - name: flag_troca_fornecedor
+        description: Verdadeiro quando o fornecedor da última compra mudou em relação ao período anterior.
+
+  - name: trs_consumo_analise
+    description: >
+      Variação do consumo + fornecedor da última compra + classificação do motivo da variação (calculada em SQL;
+      a IA só redige). Uma linha por linha da variação. Base da procedure de e-mail, da semantic view e do REFINED.
+      cod_cc = 'TODOS' é o total do CD: ao somar, filtrar um OU outro, uma granularidade por vez.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [cd_codigo, granularidade, periodo, cod_cc, cod_prod]
+    columns:
+      - name: cd_codigo
+        data_tests:
+          - not_null
+      - name: granularidade
+        data_tests:
+          - accepted_values:
+              values: ['MES', 'SEMANA']
+      - name: motivo_variacao
+        description: >
+          ITEM_NOVO, SEM_CONSUMO_NO_PERIODO, AJUSTE_DEVOLUCAO, TROCA_FORNECEDOR_CUSTO_UNIT, CUSTO_UNITARIO ou VOLUMETRIA.
+          Nulo quando delta_rs = 0.
+        data_tests:
+          - accepted_values:
+              values: ['ITEM_NOVO', 'SEM_CONSUMO_NO_PERIODO', 'AJUSTE_DEVOLUCAO', 'TROCA_FORNECEDOR_CUSTO_UNIT', 'CUSTO_UNITARIO', 'VOLUMETRIA']
+      - name: flag_aumento_custo
+        description: Verdadeiro quando o custo unitário subiu contra o período anterior acima do mínimo da variável aumento_custo_minimo (hoje 0,5%).
+      - name: flag_exibir_fornecedor
+        description: Troca de fornecedor E custo unitário subiu. Só neste caso o e-mail cita o fornecedor.
+      - name: flag_top10_valor
+        description: Está entre os 10 de maior valorização do período (no total do CD ou no CC, conforme cod_cc).
